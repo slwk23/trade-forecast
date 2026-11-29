@@ -50,7 +50,7 @@ the two Statistics Canada CSV files (project folder, listed under data.raw_files
    -> src/serving/replay_jobs.py     shock replay with dates chosen on the web page
 ```
 
-The architecture diagram is in `reports/architecture.png`
+The architecture diagram is in `reports/architecture.png`.
 
 **Walkthrough.** Raw Statistics Canada files are kept as dated snapshots with a hash, cleaned
 into one tidy file and validated. Features are built by one shared function, so the training code,
@@ -132,7 +132,7 @@ calibrate final evaluate trust forecast serve replay test lint`.
   recurring monthly pattern.
 * **Snapshot and hash:** the raw files are registered with a SHA-256 hash in `data/manifest.json`
   (`python -m src.data.snapshot verify`); the two files are listed in the manifest under one
-  dated snapshot. [TO FILL: download date.]
+  dated snapshot. [2026-11-02]
 * **Cleaning:** values converted from millions of dollars to dollars; ".." treated as missing;
   one series per product and flow.
 * **Validation (`src/data/validate.py`, `configs/schema.yaml`):** required columns, numeric
@@ -221,7 +221,7 @@ the system around the model: validation, a reproducible pipeline, deployment and
 
 **Error analysis.** Slice tables and the worst series are in `reports/val_by_flow.csv`,
 `reports/val_by_size.csv`, `reports/worst_series.csv` and `reports/figures/`.
-[TO FILL: one or two sentences about which series or flows are hardest, from those files.]
+[On the validation block the five hardest series for the Keras model (highest MASE) are pharmaceutical and medicinal products imports (3.14), basic chemicals and industrial chemical products (2.47), passenger cars and light trucks imports (2.43), crude oil and crude bitumen exports (2.33) and clothing, footwear and textile products imports (2.31). Their percentage errors differ a lot: the pharmaceutical, chemicals and clothing series have a WAPE of about 10%, while crude oil exports (19.8%) and passenger car imports (14.8%) miss the most in relative terms. A high MASE with a modest WAPE means the series is large and fairly steady in the training years, so even a small miss is large compared with its usual yearly change; a high WAPE means the series is genuinely volatile.]
 
 **Prediction intervals and trust status.** The API and batch job return an 80% interval and a
 green/amber/red trust status per forecast. Intervals come from out-of-sample validation errors,
@@ -248,8 +248,9 @@ and an analyst checking a single series. Both use the same `Predictor`, so they 
 **Batch job:** `python -m src.serving.batch_forecast` validates the data, forecasts every series
 and writes `reports/forecasts/<date>.csv` (value, 80% interval, trust status) and a line in
 `reports/monitoring/batch_log.csv`. Invalid data is rejected before any forecast is made.
-Schedule: once a month after Statistics Canada releases the new month, for example Windows Task
-Scheduler or cron running the command above. 
+
+Schedule: once a month, on the 10th, after Statistics Canada's monthly release of the trade data (normally in the first week of the month, covering the month before last; for example, August data
+was scheduled for 6 October 2026). The steps are: download the newly published months, add them with the "Add newly published months" box (or `POST /data/update`), then run `python -m src.serving.batch_forecast`, for example from Windows Task Scheduler (monthly trigger) or cron (`0 9 10 * *`). If the release is late, the batch job runs on the data it has and the check can be repeated the next day.
 
 **API:** `uvicorn src.serving.app:app --port 8000`, interactive docs at `/docs`.
 
@@ -397,7 +398,16 @@ chosen start, and the start must be at least 10 years after the first data month
 
 **Corrupted-file incident.** `python scripts/make_bad_file.py` writes a damaged delivery and
 `python -m src.data.validate data/processed/trade_corrupted.csv` rejects it with a hard error,
-so no forecast is produced from it. [TO FILL: paste the rejection message.]
+so no forecast is produced from it. 
+
+```
+non_negative             ERROR    Negative trade values found
+no_missing_months        ERROR    Months missing in: ['Aircraft, aircraft engines and aircraft parts | Export']
+plausible_monthly_change WARNING  83 very large monthly jumps
+Validation FAILED: data rejected. See reports/validation_report.csv
+```
+
+The batch job runs the same check before forecasting. Expected response: reject the delivery, keep the previous forecasts, and ask the data provider for a corrected file.
 
 ## 8. Testing and CI
 
@@ -406,31 +416,29 @@ trust and intervals, snapshot hashes), the training-serving consistency test, th
 tests (using a stub model, no TensorFlow needed) and an end-to-end smoke test on tiny data.
 `ruff check .` checks code style. GitHub Actions (`.github/workflows/ci.yml`) runs Ruff and
 pytest, then builds the Docker image, on every push and pull request.
-The suite has 37 tests, all passing at the last run, including four for the data-update step
+The suite has 38 tests, all passing at the last run, including four for the data-update step
 (new months added, revisions counted, a gap rejected, a missing value rejected). The end-to-end
 smoke test needs TensorFlow and is skipped if it is not installed. Install the test tools with
 `pip install -r requirements-dev.txt` (`requirements.txt` alone is what the Docker image uses).
-[TO FILL: link or note for the green CI run on GitHub.]
+CI runs on every push: https://github.com/slwk23/trade-forecast/actions
 
 ## 9. Reproducibility check
 
 Run from a fresh clone in a new folder, following only this README, and record the result of
-each step:
+each step. The `models/` and `reports/` folders are not in Git, so the model is retrained from
+the committed data and configs.
 
 | Step | Command | Result |
 | --- | --- | --- |
 | Environment and install | `pip install -r requirements-dev.txt` | [TO FILL] |
 | Raw files match the manifest | `python -m src.data.snapshot verify` | [TO FILL] |
 | Clean and validate | `python -m src.data.clean` then `python -m src.data.validate` | [TO FILL] |
+| Train the chosen design (E2) | `python -m src.pipelines.train configs/experiments/E2.yaml` | [TO FILL] |
+| Select it and retrain the final model | `python -m scripts.set_champion` then `python -m src.pipelines.final_train` | [TO FILL] |
 | Batch forecast | `python -m src.serving.batch_forecast` | [TO FILL] |
 | API starts and is healthy | `uvicorn src.serving.app:app --port 8000`, then `/health` | [TO FILL] |
 | Monitoring report | `python -m src.monitoring.monitor` | [TO FILL] |
 | Tests and style | `pytest -q` and `ruff check .` | [TO FILL] |
-
-[TO FILL: date and computer.] A first check by a classmate found three problems that have since
-been fixed: the test folder and CI files were missing, API log lines with commas in product names
-broke the monitor, and the manifest file was missing. The batch job now also tolerates a model
-without calibrated intervals (it leaves the interval columns empty).
 
 ## 10. Limitations and known issues
 
