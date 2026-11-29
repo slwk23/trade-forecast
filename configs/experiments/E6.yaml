@@ -1,0 +1,63 @@
+run_name: E6_larger_window24
+data:
+  format: statcan_wide
+  raw_files:
+  - 12100163-01_1988-2004.csv
+  - 12100163-01_2005-2026.csv
+  basis: Balance of payments
+  adjustment: Unadjusted
+  processed_file: data/processed/trade.csv
+  series_file: configs/series.yaml
+  schema_file: configs/schema.yaml
+split:
+  train_start: null
+  train_end: '2017-12-01'
+  val_end: '2023-12-01'
+features:
+  window: 24
+  horizons:
+  - 1
+  - 3
+  - 6
+  target: origin
+model:
+  hidden_units:
+  - 64
+  - 32
+  dropout: 0.1
+  learning_rate: 0.001
+  batch_size: 64
+  epochs: 200
+  patience: 10
+  seed: 42
+regimes:
+- name: tariff_2018_19
+  start: '2018-06-01'
+  end: '2019-06-01'
+- name: covid_2020
+  start: '2020-03-01'
+  end: '2020-12-01'
+- name: tariffs_2025
+  start: '2025-02-01'
+  end: '2025-12-01'
+intervals:
+  coverage: 0.8
+trust:
+  amber_z: 1.86
+  red_z: 3.41
+monitoring:
+  drift_z: 3.0
+  drift_share_limit: 0.036
+  forecast_shift_limit: 0.115
+  mase_warn: 1.66
+  mase_limit: 1.41
+  interval_coverage_min: 0.6
+  mase_consecutive: 2
+  latency_p95_limit_s: 1.0
+replay:
+  start: '2024-01-01'
+  retrain_every: 6
+  cooldown: 3
+outputs:
+  models_dir: models
+  reports_dir: reports

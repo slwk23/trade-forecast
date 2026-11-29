@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Forecast</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #5d6b7c; --line: #dde2e8;
+  --accent: #1f5f99; --band: #cfe0f1; --green: #1e7d4f; --amber: #a86a00; --red: #b3261e;
+  --green-bg: #e3f3ea; --amber-bg: #fbefd5; --red-bg: #fbe3e1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171d; --card: #1b232c; --ink: #e8edf2; --muted: #9aa8b8; --line: #2c3743;
+    --accent: #6aa9e0; --band: #24415c; --green: #5fd09a; --amber: #f0b44c; --red: #ff8a80;
+    --green-bg: #17352a; --amber-bg: #3a2d12; --red-bg: #3d1f1d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header, main { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 24px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 16px; }
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+nav button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted);
+  font: inherit; padding: 8px 14px; cursor: pointer; }
+nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; margin-bottom: 16px; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+select { font: inherit; padding: 8px; width: 100%; max-width: 560px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+label { display: block; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+.badge.green { background: var(--green-bg); color: var(--green); }
+.badge.amber { background: var(--amber-bg); color: var(--amber); }
+.badge.red { background: var(--red-bg); color: var(--red); }
+.badge.none { background: var(--line); color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+td.best { font-weight: 700; color: var(--accent); }
+.scroll { overflow-x: auto; }
+svg { width: 100%; height: auto; display: block; }
+.note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.err { background: var(--red-bg); color: var(--red); padding: 10px 12px; border-radius: 6px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend svg { width: 30px; height: 10px; display: inline-block; vertical-align: middle; }
+.hidden { display: none; }
+
+input[type="month"], input[type="text"] { font: inherit; padding: 7px 8px; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
+button.btn { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent);
+  background: var(--accent); color: #fff; cursor: pointer; }
+button.btn:disabled { opacity: .5; cursor: not-allowed; }
+button.ghost { font: inherit; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; color: var(--ink); font-size: 14px; }
+.bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+
+#banner { padding: 10px 14px; border-radius: 8px; margin: 0 0 16px; font-weight: 600; }
+#banner.red { background: var(--red-bg); color: var(--red); }
+#banner.amber { background: var(--amber-bg); color: var(--amber); }
+#banner.green { background: var(--green-bg); color: var(--green); }
+#banner a { color: inherit; text-decoration: underline; cursor: pointer; margin-left: 8px; font-weight: 400; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.tile b { display: block; font-size: 28px; line-height: 1.1; }
+.tile.red b { color: var(--red); } .tile.amber b { color: var(--amber); } .tile.green b { color: var(--green); }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--bg); }
+th.sort { cursor: pointer; text-decoration: underline dotted; }
+td.up { color: var(--ink); }
+.dir { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Canadian merchandise trade forecasts</h1>
+  <p class="sub" id="sub">Loading model...</p>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="overview">Overview <span id="flag-count" class="badge none hidden"></span></button>
+    <button role="tab" aria-selected="false" data-tab="forecast">One product</button>
+    <button role="tab" aria-selected="false" data-tab="results">Model results</button>
+    <button role="tab" aria-selected="false" data-tab="monitoring">Monitoring</button>
+    <button role="tab" aria-selected="false" data-tab="replay">Shock replay</button>
+  </nav>
+</header>
+<main>
+  <div id="banner" class="hidden" role="status" aria-live="polite"></div>
+
+
+  <section id="tab-overview">
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <div class="grid" style="margin-top:0">
+        <div><label for="f-status">Show</label>
+          <select id="f-status"><option value="flagged">Flagged only (red + amber)</option><option value="all">All products</option>
+            <option value="red">Red only</option><option value="amber">Amber only</option><option value="green">Green only</option></select></div>
+        <div><label for="f-flow">Trade direction</label>
+          <select id="f-flow"><option value="">Exports and imports</option><option>Export</option><option>Import</option></select></div>
+        <div><label for="f-q">Search product</label><input id="f-q" type="text" placeholder="e.g. energy, vehicles"></div>
+      </div>
+      <div id="ov-error" class="err hidden"></div>
+      <div class="scroll"><table id="ov-table"></table></div>
+      <p class="note" id="ov-note"></p>
+    </div>
+    <div class="card">
+      <h2>Add newly published months</h2>
+      <p class="note" style="margin-top:0">Download only the latest months from Statistics Canada Table 12-10-0163-01
+        (same "as displayed" CSV), then upload that small file here. Data currently ends <strong id="data-end">...</strong>.</p>
+      <input id="up-file" type="file" accept=".csv">
+      <button id="up-run" type="button">Add to data</button>
+      <p id="up-ok" class="note"></p>
+      <div id="up-error" class="err hidden"></div>
+    </div>
+  </section>
+  <section id="tab-forecast" class="hidden">
+    <div class="card">
+      <label for="series">Series (product group | export or import)</label>
+      <select id="series"></select>
+    </div>
+    <div id="forecast-error" class="err hidden"></div>
+    <div class="card" id="chart-card">
+      <div class="row">
+        <h2 style="margin:0">Last 5 years and the next 6 months</h2>
+        <span id="trust" class="badge none">trust: -</span>
+      </div>
+      <p class="note" id="trust-reason"></p>
+      <div id="chart"></div>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>actual (CAD)</span>
+        <span><i style="background:var(--band)"></i>80% range</span>
+        <span><i style="background:var(--ink)"></i>forecast</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Forecast</h2>
+      <div class="scroll"><table id="ftable"></table></div>
+      <p class="note">The range should contain the real value about 8 times out of 10.</p>
+    </div>
+  </section>
+
+  <section id="tab-results" class="hidden">
+    <div class="card"><h2>Error on the test months (MASE, lower is better)</h2>
+      <div class="scroll"><table id="t-horizon"></table></div>
+      <p class="note">MASE 1.0 would equal the usual year-over-year change in the series. The best value in each column is bold.</p></div>
+    <div class="card"><h2>Error by period</h2>
+      <div class="scroll"><table id="t-regime"></table></div></div>
+    <div class="card"><h2>Does the 80% range hold?</h2>
+      <div class="scroll"><table id="t-cover"></table></div></div>
+    <div class="card"><h2>Do the trust labels mean anything?</h2>
+      <div class="scroll"><table id="t-trust"></table></div></div>
+    <div class="card"><h2>Experiments (validation, calm months)</h2>
+      <div class="scroll"><table id="t-exp"></table></div></div>
+  </section>
+
+  <section id="tab-monitoring" class="hidden">
+    <div class="card"><h2>Current monitoring status</h2>
+      <div class="scroll"><table id="t-mon"></table></div></div>
+    <div class="card"><h2>Shock replay: retraining policies</h2>
+      <div class="scroll"><table id="t-pol"></table></div>
+      <p class="note">Average one-month error (MASE) in the replay, outside and during the shock months.</p></div>
+  </section>
+
+  <section id="tab-replay" class="hidden">
+    <div class="card">
+      <h2>Replay a shock from any period</h2>
+      <p class="note" style="margin-top:0">The replay re-runs past months as if they were live. The starting model is trained only on data
+        <b>before</b> the start month, so it has never seen the shock. Pick a period, or use a preset.</p>
+      <div class="row">
+        <button class="ghost" data-preset="2025">2025 tariffs</button>
+        <button class="ghost" data-preset="2018">2018-19 tariff dispute</button>
+        <button class="ghost" data-preset="covid">COVID-19</button>
+      </div>
+      <div class="grid">
+        <div><label for="r-start">Replay starts</label><input id="r-start" type="month" value="2024-01" placeholder="2024-01"></div>
+        <div><label for="r-end">Replay ends (empty = latest month)</label><input id="r-end" type="month" placeholder="2026-08"></div>
+        <div><label for="r-ss">Shock starts</label><input id="r-ss" type="month" value="2025-02" placeholder="2025-02"></div>
+        <div><label for="r-se">Shock ends</label><input id="r-se" type="month" value="2025-12" placeholder="2025-12"></div>
+      </div>
+      <div class="checks" id="r-policies">
+        <label><input type="checkbox" value="none" checked> none</label>
+        <label><input type="checkbox" value="scheduled" checked> scheduled (every 6 months)</label>
+        <label><input type="checkbox" value="triggered" checked> triggered (on error alert)</label>
+      </div>
+      <p class="row" style="margin-bottom:0"><button class="btn" id="r-run">Run replay</button></p>
+      <p class="note" id="r-hint">Each policy takes a few minutes: it trains a starting model, then replays month by month.
+        The scheduled and triggered policies also retrain along the way.</p>
+      <div id="r-error" class="err hidden"></div>
+    </div>
+    <div class="card hidden" id="r-progress">
+      <h2>Running</h2>
+      <div class="bar"><div id="r-bar"></div></div>
+      <p class="note" id="r-msg"></p>
+    </div>
+    <div id="r-results" class="hidden">
+      <div class="card"><h2>What happened</h2>
+        <div class="scroll"><table id="r-table"></table></div>
+        <p class="note" id="r-caveat"></p></div>
+      <div class="card"><h2>One-month error over the replay</h2>
+        <div id="r-chart"></div>
+        <div class="legend" id="r-legend"></div>
+        <p class="note">Shaded area = the shock months you chose. Triangles = months where the model was retrained.</p></div>
+    </div>
+  </section>
+  <p class="note" style="padding-bottom:24px">Data: Statistics Canada Table 12-10-0163-01. Forecasts come from the champion model served by this API.</p>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const MODEL_NAMES = { naive: "Naive", seasonal_naive: "Seasonal naive", ets: "ETS (per series)", keras: "Keras (global)" };
+let WINDOW = 12;
+
+function fmtMoney(v) {
+  const a = Math.abs(v);
+  if (a >= 1e9) return "$" + (v / 1e9).toFixed(2) + " B";
+  if (a >= 1e6) return "$" + (v / 1e6).toFixed(0) + " M";
+  return "$" + Math.round(v).toLocaleString();
+}
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  let body = null;
+  try { body = await r.json(); } catch (e) { /* not json */ }
+  if (!r.ok) {
+    const d = body && body.detail;
+    throw new Error(typeof d === "string" ? d : (d ? JSON.stringify(d) : "Request failed (" + r.status + ")"));
+  }
+  return body;
+}
+function showError(msg) { const e = $("forecast-error"); e.textContent = msg; e.classList.toggle("hidden", !msg); }
+
+// tabs
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  ["overview", "forecast", "results", "monitoring", "replay"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+}));
+
+// table helpers
+function table(el, head, rows, bestCols) {
+  const best = {};
+  (bestCols || []).forEach((c) => {
+    const vals = rows.map((r) => r[c]).filter((v) => typeof v === "number");
+    best[c] = Math.min(...vals);
+  });
+  el.innerHTML = "<thead><tr>" + head.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map((r) => "<tr>" + r.map((v, i) => {
+      const cls = best[i] !== undefined && v === best[i] ? ' class="best"' : "";
+      return "<td" + cls + ">" + (typeof v === "number" ? (Number.isInteger(v) ? v : v.toFixed(3)) : v) + "</td>";
+    }).join("") + "</tr>").join("") + "</tbody>";
+}
+function pivot(rows, rowKey, colKey, val, order) {
+  const map = {}, cols = [];
+  rows.forEach((r) => {
+    (map[r[rowKey]] = map[r[rowKey]] || {})[r[colKey]] = r[val];
+    if (!cols.includes(r[colKey])) cols.push(r[colKey]);
+  });
+  const names = (order || Object.keys(map)).filter((k) => map[k]);
+  return { cols, rows: names.map((k) => [MODEL_NAMES[k] || k].concat(cols.map((c) => map[k][c]))) };
+}
+
+// chart
+function drawChart(hist, fc) {
+  const W = 900, H = 340, L = 64, R = 16, T = 14, B = 34;
+  const keys = ["h1", "h3", "h6"];
+  const pts = hist.map((h, i) => ({ i, v: h.value, m: h.month }));
+  const n = hist.length;
+  const fut = keys.map((k) => ({ i: n - 1 + Number(k.slice(1)), ...fc.forecasts[k] }));
+  const total = n - 1 + 6;
+  let lo = Math.min(...hist.map((h) => h.value), ...fut.map((f) => f.lower_80 ?? f.value_cad));
+  let hi = Math.max(...hist.map((h) => h.value), ...fut.map((f) => f.upper_80 ?? f.value_cad));
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const x = (i) => L + (i / total) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Chart of recent values and forecast">';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + ((hi - lo) * g) / 4, yy = y(v);
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--line)"/>';
+    s += '<text x="' + (L - 8) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="12" fill="var(--muted)">' + fmtMoney(v) + "</text>";
+  }
+  const label = (i, text, anchor) => '<text x="' + x(i) + '" y="' + (H - 10) + '" text-anchor="' + (anchor || "middle") +
+    '" font-size="12" fill="var(--muted)">' + text + "</text>";
+  s += label(0, hist[0].month, "start");
+  s += label(Math.floor(n / 2), hist[Math.floor(n / 2)].month);
+  s += label(n - 1, "now: " + hist[n - 1].month, "end");
+  s += label(fut[2].i, fut[2].target_month, "end");
+  s += '<line x1="' + x(n - 1) + '" x2="' + x(n - 1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-dasharray="3 3"/>';
+  // 80% band through the forecast points, anchored at the last actual
+  if (fut.every((f) => f.lower_80 !== undefined)) {
+    const up = [[n - 1, hist[n - 1].value]].concat(fut.map((f) => [f.i, f.upper_80]));
+    const dn = [[n - 1, hist[n - 1].value]].concat(fut.map((f) => [f.i, f.lower_80])).reverse();
+    s += '<polygon fill="var(--band)" opacity="0.9" points="' + up.concat(dn).map((p) => x(p[0]) + "," + y(p[1])).join(" ") + '"/>';
+  }
+  s += '<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="' + pts.map((p) => x(p.i) + "," + y(p.v)).join(" ") + '"/>';
+  const line = [[n - 1, hist[n - 1].value]].concat(fut.map((f) => [f.i, f.value_cad]));
+  s += '<polyline fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4" points="' + line.map((p) => x(p[0]) + "," + y(p[1])).join(" ") + '"/>';
+  fut.forEach((f) => { s += '<circle cx="' + x(f.i) + '" cy="' + y(f.value_cad) + '" r="4.5" fill="var(--ink)"><title>' + f.target_month + ": " + fmtMoney(f.value_cad) + "</title></circle>"; });
+  s += '<circle cx="' + x(n - 1) + '" cy="' + y(hist[n - 1].value) + '" r="4" fill="var(--accent)"/>';
+  $("chart").innerHTML = s + "</svg>";
+}
+
+function setTrust(t) {
+  const b = $("trust");
+  if (!t) { b.className = "badge none"; b.textContent = "trust: not available"; $("trust-reason").textContent = ""; return; }
+  b.className = "badge " + t.status;
+  b.textContent = "trust: " + t.status;
+  $("trust-reason").textContent = t.reason + " (series z-score " + t.series_z + ")";
+}
+
+async function loadSeries() {
+  const id = $("series").value;
+  showError("");
+  try {
+    const hist = await getJSON("/history/" + encodeURIComponent(id) + "?months=60");
+    const send = hist.slice(-Math.max(WINDOW + 1, 24));
+    const fc = await getJSON("/forecast", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ series_id: id, history: send }) });
+    drawChart(hist, fc);
+    setTrust(fc.trust);
+    const rows = ["h1", "h3", "h6"].map((k) => {
+      const f = fc.forecasts[k];
+      return [k.replace("h", "") + " month" + (k === "h1" ? "" : "s") + " ahead", f.target_month, fmtMoney(f.value_cad),
+        f.lower_80 !== undefined ? fmtMoney(f.lower_80) + " to " + fmtMoney(f.upper_80) : "-"];
+    });
+    table($("ftable"), ["Horizon", "Month", "Forecast", "80% range"], rows);
+    $("sub").textContent = "Forecast from " + fc.origin + " · model " + fc.model_run_id;
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function loadResults() {
+  let r;
+  try { r = await getJSON("/results"); } catch (e) { return; }
+  const order = ["naive", "seasonal_naive", "ets", "keras"];
+  if (r.test_by_horizon) {
+    const p = pivot(r.test_by_horizon, "model", "horizon", "MASE", order);
+    table($("t-horizon"), ["Model"].concat(p.cols.map((c) => "h" + c)), p.rows, p.cols.map((_, i) => i + 1));
+  }
+  if (r.test_by_regime) {
+    const p = pivot(r.test_by_regime, "model", "regime", "MASE", order);
+    table($("t-regime"), ["Model"].concat(p.cols.map((c) => c.replace("_", " "))), p.rows, p.cols.map((_, i) => i + 1));
+  }
+  if (r.test_interval_coverage) {
+    table($("t-cover"), ["Horizon", "Share of real values inside the range (target 0.80)"],
+      r.test_interval_coverage.map((x) => ["h" + x.horizon, x.coverage]));
+  }
+  if (r.trust_by_status) {
+    table($("t-trust"), ["Status", "Forecasts", "Inside range", "Miss rate", "Mean scaled error"],
+      r.trust_by_status.map((x) => [x.status, x.n, x.interval_coverage, x.miss_rate, x.mean_scaled_error]));
+  }
+  if (r.experiments) {
+    table($("t-exp"), ["Run", "h1", "h3", "h6", "Selection score"],
+      r.experiments.map((x) => [x.run_name, x.calm_mase_h1, x.calm_mase_h3, x.calm_mase_h6, x.selection_score]), [1, 2, 3, 4]);
+  }
+  if (r.monitoring) {
+    table($("t-mon"), ["Signal", "Value", "Limit", "Status"], r.monitoring.map((x) => [x.signal, x.value, x.threshold, x.status]));
+  }
+  if (r.policies && r.policies.length) {
+    const shock = Object.keys(r.policies[0]).find((k) => !["policy", "other", "retrains"].includes(k)) || "other";
+    table($("t-pol"), ["Policy", "Other months", shock.replace(/_/g, " ") + " (shock months)", "Retrains"],
+      r.policies.map((x) => [x.policy, x.other, x[shock], x.retrains]), [1, 2]);
+  }
+}
+
+
+// ---- shock replay ----
+const PRESETS = {
+  "2025": ["2024-01", "", "2025-02", "2025-12"],
+  "2018": ["2018-01", "2019-12", "2018-06", "2019-06"],
+  "covid": ["2019-09", "2021-06", "2020-03", "2020-12"],
+};
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const p = PRESETS[b.dataset.preset];
+  ["r-start", "r-end", "r-ss", "r-se"].forEach((id, i) => { $(id).value = p[i]; });
+}));
+function rError(msg) { const e = $("r-error"); e.textContent = msg; e.classList.toggle("hidden", !msg); }
+let pollTimer = null;
+
+async function runReplay() {
+  rError("");
+  const policies = [...document.querySelectorAll("#r-policies input:checked")].map((c) => c.value);
+  const body = { start: $("r-start").value, end: $("r-end").value || null,
+    shock_start: $("r-ss").value || null, shock_end: $("r-se").value || null, policies };
+  try {
+    await getJSON("/replay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch (e) { rError(e.message); return; }
+  $("r-results").classList.add("hidden");
+  poll();
+}
+$("r-run").addEventListener("click", runReplay);
+
+async function poll() {
+  clearTimeout(pollTimer);
+  let st;
+  try { st = await getJSON("/replay/status"); } catch (e) { rError(e.message); return; }
+  const running = st.state === "running";
+  $("r-run").disabled = running;
+  $("r-progress").classList.toggle("hidden", !running);
+  if (running) {
+    $("r-msg").textContent = st.message;
+    $("r-bar").style.width = (st.total ? Math.round((100 * st.done) / st.total) : 3) + "%";
+    pollTimer = setTimeout(poll, 2000);
+  } else if (st.state === "error") {
+    rError("The replay failed: " + st.message);
+  } else if (st.state === "done" && st.results) {
+    showReplay(st);
+  }
+}
+
+function showReplay(st) {
+  const names = Object.keys(st.results);
+  const rows = names.map((n) => {
+    const r = st.results[n], f = r.first_alerts;
+    return [n, f.warn_alert || "never", f.error_alert || "never", f.drift_alert || "never",
+      r.retrains.length ? r.retrains.length + " (" + r.retrains.join(", ") + ")" : "0",
+      r.mase_h1_outside ?? "-", r.mase_h1_shock ?? "-"];
+  });
+  table($("r-table"), ["Policy", "First one-month warning", "First sustained alert", "First drift alert", "Retrains",
+    "Error outside shock", "Error in shock"], rows);
+  const rq = st.request;
+  $("r-caveat").textContent = "Replay " + rq.start + " to " + rq.end + (rq.shock ? ", shock " + rq.shock[0] + " to " + rq.shock[1] : ", no shock period chosen") +
+    ". Error = mean MASE at 1 month ahead." +
+    (rq.start < "2024-01" ? " Note: the alert limits were set from calm months of 2018-2023, so for those years they have seen the data and results look slightly better than they would live." : "");
+  $("r-results").classList.remove("hidden");
+  drawReplay(st);
+}
+
+function drawReplay(st) {
+  const names = Object.keys(st.results), W = 900, H = 300, L = 48, R = 16, T = 12, B = 30;
+  const months = st.results[names[0]].months.map((m) => m.month);
+  const n = months.length;
+  const all = names.flatMap((k) => st.results[k].months.map((m) => m.mase_h1)).filter((v) => v !== null);
+  const hi = Math.max(...all) * 1.08, lo = 0;
+  const x = (i) => L + (n > 1 ? (i / (n - 1)) * (W - L - R) : 0);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const dash = { none: "", scheduled: "7 4", triggered: "2 3" };
+  const col = { none: "var(--accent)", scheduled: "var(--amber)", triggered: "var(--green)" };
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Error of each policy over the replay">';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + ((hi - lo) * g) / 4;
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/>' +
+      '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="var(--muted)">' + v.toFixed(1) + "</text>";
+  }
+  if (st.request.shock) {
+    const inside = months.map((m, i) => (m >= st.request.shock[0] && m <= st.request.shock[1] ? i : -1)).filter((i) => i >= 0);
+    if (inside.length) {
+      const a = x(inside[0]), b = x(inside[inside.length - 1]);
+      s += '<rect x="' + a + '" y="' + T + '" width="' + Math.max(b - a, 2) + '" height="' + (H - T - B) + '" fill="var(--band)" opacity="0.6"/>';
+    }
+  }
+  [0, Math.floor((n - 1) / 2), n - 1].forEach((i) => {
+    s += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + (i === 0 ? "start" : i === n - 1 ? "end" : "middle") +
+      '" font-size="12" fill="var(--muted)">' + months[i] + "</text>";
+  });
+  // policies that never retrained make exactly the same forecasts: draw them once and say so
+  const sig = (k) => JSON.stringify(st.results[k].months.map((m) => m.mase_h1));
+  const groups = [];
+  names.forEach((k) => {
+    const g = groups.find((x) => sig(x[0]) === sig(k));
+    if (g) g.push(k); else groups.push([k]);
+  });
+  groups.forEach((g) => {
+    const k = g[0];
+    const pts = st.results[k].months.map((m, i) => (m.mase_h1 === null ? null : x(i) + "," + y(m.mase_h1))).filter(Boolean);
+    s += '<polyline fill="none" stroke="' + col[k] + '" stroke-width="2" stroke-dasharray="' + (dash[k] || "") + '" points="' + pts.join(" ") + '"/>';
+    g.forEach((name) => st.results[name].months.forEach((m, i) => {
+      if (m.retrained && m.mase_h1 !== null) {
+        s += '<path d="M' + x(i) + "," + (y(m.mase_h1) - 9) + " l6,11 l-12,0 z\" fill=\"" + col[k] + '"><title>' + name + " retrained " + m.month + "</title></path>";
+      }
+    }));
+  });
+  $("r-chart").innerHTML = s + "</svg>";
+  $("r-legend").innerHTML = groups.map((g) => '<span><svg viewBox="0 0 30 10"><line x1="0" y1="5" x2="30" y2="5" stroke="' +
+    col[g[0]] + '" stroke-width="2" stroke-dasharray="' + (dash[g[0]] || "") + '"/></svg> ' + g.join(" = ") +
+    (g.length > 1 ? " (identical: " + g.slice(1).join(", ") + " never retrained, so it matches " + g[0] + ")" : "") + "</span>").join("");
+}
+
+// ---- overview: all products at a glance ----
+let OV = null, ovSort = { key: "severity", dir: 1 };
+const SEV = { red: 0, amber: 1, green: 2 };
+function pct(v) { return v === null || v === undefined ? "-" : (v > 0 ? "+" : "") + (v * 100).toFixed(1) + "%"; }
+function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function gotoTab(name) { document.querySelector('nav button[data-tab="' + name + '"]').click(); }
+
+function renderBanner(o) {
+  const items = o.items, red = items.filter((i) => i.status === "red").length, amber = items.filter((i) => i.status === "amber").length;
+  const b = $("banner"), n = red + amber;
+  b.className = red ? "red" : amber ? "amber" : "green";
+  b.innerHTML = n
+    ? "Data to " + o.origin + ": " + n + " of " + items.length + " products flagged (" + red + " red, " + amber + " amber). <a id='see'>See which</a>"
+    : "Data to " + o.origin + ": no products flagged.";
+  const see = $("see"); if (see) see.addEventListener("click", () => { $("f-status").value = "flagged"; gotoTab("overview"); renderOverview(); });
+  const fc = $("flag-count");
+  fc.textContent = n; fc.className = "badge " + (red ? "red" : amber ? "amber" : "green") + (n ? "" : " hidden");
+  $("tiles").innerHTML = [["red", red, "Red: unusual move, forecast unreliable"], ["amber", amber, "Amber: watch closely"],
+    ["green", items.length - n, "Green: normal"]].map((t) => '<div class="tile ' + t[0] + '"><b>' + t[1] + "</b>" + t[2] + "</div>").join("");
+}
+
+function renderOverview() {
+  if (!OV) return;
+  const st = $("f-status").value, fl = $("f-flow").value, q = $("f-q").value.trim().toLowerCase();
+  let rows = OV.items.filter((i) => (st === "all" || (st === "flagged" ? i.status === "red" || i.status === "amber" : i.status === st)) &&
+    (!fl || i.flow === fl) && (!q || i.product.toLowerCase().includes(q)));
+  const key = ovSort.key, dir = ovSort.dir;
+  const val = (i) => key === "severity" ? (SEV[i.status] ?? 3) * 1000 - Math.abs(i.z || 0)
+    : key === "product" ? i.product : key === "z" ? Math.abs(i.z || 0) : (i[key] ?? -Infinity);
+  rows = rows.slice().sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
+  const head = [["product", "Product"], ["flow", "Direction"], ["severity", "Status"], ["yoy", "Latest vs year ago"],
+    ["h1_pct", "Forecast 1 month"], ["h3_pct", "Forecast 3 months"], ["h6_pct", "Forecast 6 months"], ["z", "How unusual (z)"]];
+  $("ov-table").innerHTML = "<thead><tr>" + head.map((h) => '<th class="sort" data-k="' + h[0] + '">' + h[1] +
+    (ovSort.key === h[0] ? (ovSort.dir > 0 ? " ▲" : " ▼") : "") + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map((i) => '<tr class="click" data-id="' + esc(i.series_id) + '" title="' + esc(i.reason || "") + '"><td>' + esc(i.product) + "</td><td>" + i.flow +
+      '</td><td><span class="badge ' + (i.status || "none") + '">' + (i.status || "n/a") + "</span></td><td>" + pct(i.yoy) + "</td><td>" + pct(i.h1_pct) +
+      "</td><td>" + pct(i.h3_pct) + "</td><td>" + pct(i.h6_pct) + "</td><td>" + (i.z ?? "-") + "</td></tr>").join("") + "</tbody>";
+  $("ov-note").textContent = rows.length + " of " + OV.items.length + " products shown. Forecast columns show the change from the latest month (" + OV.origin +
+    "). Click a row to open its chart. Hover a row for the reason. Status is judged per product from its latest yearly change.";
+  $("ov-table").querySelectorAll("th.sort").forEach((th) => th.addEventListener("click", () => {
+    const k = th.dataset.k; ovSort = { key: k, dir: ovSort.key === k ? -ovSort.dir : 1 }; renderOverview();
+  }));
+  $("ov-table").querySelectorAll("tr.click").forEach((tr) => tr.addEventListener("click", () => {
+    $("series").value = tr.dataset.id; gotoTab("forecast"); loadSeries();
+  }));
+}
+["f-status", "f-flow"].forEach((id) => $(id).addEventListener("change", renderOverview));
+$("f-q").addEventListener("input", renderOverview);
+
+async function loadOverview() {
+  try {
+    OV = await getJSON("/overview");
+    renderBanner(OV); renderOverview();
+    $("data-end").textContent = OV.origin;
+    $("banner").classList.remove("hidden");
+  } catch (e) {
+    $("ov-error").textContent = "Could not load the overview: " + e.message; $("ov-error").classList.remove("hidden");
+  }
+}
+
+async function uploadData() {
+  const f = $("up-file").files[0];
+  $("up-error").classList.add("hidden"); $("up-ok").textContent = "";
+  if (!f) { $("up-error").textContent = "Choose the downloaded CSV file first."; $("up-error").classList.remove("hidden"); return; }
+  $("up-run").disabled = true; $("up-ok").textContent = "Checking " + f.name + "...";
+  try {
+    const r = await getJSON("/data/update", { method: "POST", headers: { "Content-Type": "text/csv" }, body: f });
+    $("up-ok").textContent = r.months_added > 0
+      ? "Added " + r.months_added + " new month(s): data now ends " + r.new_last_month + " (was " + r.previous_last_month + "). " +
+        r.rows_added + " rows added, " + r.values_revised + " existing values revised. Saved as " + r.file + "."
+      : "The file was valid but had no newer months than " + r.previous_last_month + ". " + r.values_revised + " existing values revised.";
+    await loadOverview();
+    loadSeries();
+  } catch (e) {
+    $("up-ok").textContent = "";
+    $("up-error").textContent = e.message; $("up-error").classList.remove("hidden");
+  }
+  $("up-run").disabled = false;
+}
+$("up-run").addEventListener("click", uploadData);
+
+async function init() {
+  try {
+    const info = await getJSON("/model-info");
+    WINDOW = info.window;
+    $("series").innerHTML = info.series.map((s) => "<option>" + s.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</option>").join("");
+    $("sub").textContent = "Model " + info.model_run_id;
+    $("series").addEventListener("change", loadSeries);
+    loadResults();
+    loadOverview();
+    poll();
+    await loadSeries();
+  } catch (e) {
+    $("sub").textContent = "The model is not loaded.";
+    showError("Could not load the model: " + e.message + ". Check that models/champion.txt exists and the API was started from the project folder.");
+  }
+}
+init();
+</script>
+</body>
+</html>

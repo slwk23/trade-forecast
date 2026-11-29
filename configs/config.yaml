@@ -1,0 +1,53 @@
+run_name: E1_small
+data:
+  format: statcan_wide                                # Table 12-10-0163-01, "as displayed" CSV
+  raw_files:                                          # the two downloads are joined
+     - 12100163-01_1988-2004.csv
+     - 12100163-01_2005-2026.csv
+  basis: "Balance of payments"                        # complete for every month
+  adjustment: "Unadjusted"                            # keeps the recurring monthly pattern
+  processed_file: data/processed/trade.csv
+  series_file: configs/series.yaml
+  schema_file: configs/schema.yaml
+split:
+  train_start: null          # E5 sets a date here (recent years only)
+  train_end: "2017-12-01"
+  val_end: "2023-12-01"
+features:
+  window: 12                 # months of history the model sees
+  horizons: [1, 3, 6]
+  target: origin             # origin: change from the last value; snaive: correction to seasonal naive
+model:
+  hidden_units: [32]
+  dropout: 0.0
+  learning_rate: 0.001
+  batch_size: 64
+  epochs: 200
+  patience: 10
+  seed: 42
+regimes:                     # proposed dates: adjust after looking at your data
+  - {name: tariff_2018_19, start: "2018-06-01", end: "2019-06-01"}
+  - {name: covid_2020, start: "2020-03-01", end: "2020-12-01"}
+  - {name: tariffs_2025, start: "2025-02-01", end: "2025-12-01"}
+intervals:
+  coverage: 0.8              # 80% prediction intervals, calibrated on validation errors
+trust:                       # set on CALM validation months by `make calibrate`, then frozen
+  amber_z: 1.86               # a series moves unusually
+  red_z: 3.41                 # a series moves extremely
+monitoring:
+  drift_z: 3.0               # a series "drifts" if its year-over-year change is this many std away
+  drift_share_limit: 0.036   # calibrate with `make calibrate`, then freeze
+  forecast_shift_limit: 0.128 # calibrate with `make calibrate`, then freeze
+  mase_warn: 1.68            # one month above this is a warning (calm 95th percentile)
+  mase_limit: 1.41           # two months in a row above this is sustained (calm 85th percentile)
+  interval_coverage_min: 0.6 # alert if the 80% intervals cover less than this
+  mase_consecutive: 2
+  latency_p95_limit_s: 1.0
+replay:
+  start: "2024-01-01"
+  shock_regime: tariffs_2025
+  retrain_every: 6           # scheduled policy
+  cooldown: 3                # triggered policy: months to wait between retrains
+outputs:
+  models_dir: models
+  reports_dir: reports

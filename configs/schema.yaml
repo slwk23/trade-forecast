@@ -1,0 +1,4 @@
+schema_version: 1
+required_columns: [date, series_id, value]
+min_months: 60               # each series needs at least 5 years
+max_abs_log_change: 1.5      # soft warning for implausible month-to-month jumps
