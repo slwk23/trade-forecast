@@ -7,8 +7,7 @@ being dependable. The 2025 US tariff shock is replayed month by month to test th
 A small web page (served by the same API) shows which products are flagged, the forecast for each
 product, the model results, the monitoring status and a shock replay for dates the user chooses.
 
-* Group ID: [TO FILL]  Project ID: [TO FILL]
-* Author: Salwa & Linh
+* Author: Salwa and Linh
 
 ## 1. Problem, users and success criteria
 
@@ -428,17 +427,26 @@ Run from a fresh clone in a new folder, following only this README, and record t
 each step. The `models/` and `reports/` folders are not in Git, so the model is retrained from
 the committed data and configs.
 
+## 9. Reproducibility check
+
+Run from a fresh clone in a new folder, following only this README, and record the result of
+each step. The `models/` and `reports/` folders are not in Git, so the model is retrained from
+the committed data and configs.
+
 | Step | Command | Result |
 | --- | --- | --- |
-| Environment and install | `pip install -r requirements-dev.txt` | [TO FILL] |
-| Raw files match the manifest | `python -m src.data.snapshot verify` | [TO FILL] |
-| Clean and validate | `python -m src.data.clean` then `python -m src.data.validate` | [TO FILL] |
-| Train the chosen design (E2) | `python -m src.pipelines.train configs/experiments/E2.yaml` | [TO FILL] |
-| Select it and retrain the final model | `python -m scripts.set_champion` then `python -m src.pipelines.final_train` | [TO FILL] |
-| Batch forecast | `python -m src.serving.batch_forecast` | [TO FILL] |
-| API starts and is healthy | `uvicorn src.serving.app:app --port 8000`, then `/health` | [TO FILL] |
-| Monitoring report | `python -m src.monitoring.monitor` | [TO FILL] |
-| Tests and style | `pytest -q` and `ruff check .` | [TO FILL] |
+| Environment and install | `pip install -r requirements-dev.txt` | OK (Python 3.13, TensorFlow 2.21) |
+| Raw files match the manifest | `python -m src.data.snapshot verify` | OK after the `.gitattributes` fix (see below) |
+| Clean and validate | `python -m src.data.clean` then `python -m src.data.validate` | OK: 33,408 rows, 72 series; 1 warning (82 large monthly jumps) |
+| Train the chosen design (E2) | `python -m src.pipelines.train configs/experiments/E2.yaml` | OK: selection score 1.304, the same as the original run |
+| Select it and retrain the final model | `python -m scripts.set_champion` then `python -m src.pipelines.final_train` | OK: new final model `20261128-222335-FINAL_E2_larger_dropout` |
+| Batch forecast | `python -m src.serving.batch_forecast` | OK: 216 forecasts from origin 2026-08 (trust: 64 green, 7 amber, 1 red) |
+| API starts and is healthy | `uvicorn src.serving.app:app --port 8000`, then `/health` | OK: `{"status":"ok","model_run_id":"20261128-222335-FINAL_E2_larger_dropout"}` (run on port 8001 because 8000 was in use) |
+| Monitoring report | `python -m src.monitoring.monitor` | OK: all 8 signals OK (MASE and coverage show "no actuals yet", as expected for a new install) |
+| Tests and style | `pytest -q` and `ruff check .` | OK: 38 passed, 1 library warning; All checks passed! |
+
+Run on 2026-11-28 on a Windows laptop (Python 3.13) from a fresh clone of the GitHub repository; CI runs the tests, ruff and the Docker build on Linux (Python 3.11) on every push.
+Retraining from scratch gave the same validation score as the original run (1.304), so the pipeline is reproducible on the same machine; small differences are possible on other hardware because TensorFlow is not bit-for-bit identical across machines.
 
 ## 10. Limitations and known issues
 
@@ -474,14 +482,8 @@ the committed data and configs.
 * **Data:** Statistics Canada Table 12-10-0163-01, used under the Statistics Canada Open Licence.
 * **Literature:** the studies cited in the project proposal.
 * **AI use:** the code, tests, and the first draft of this README were produced with Claude
-  (Anthropic), working from the author's project proposal and the course build guide. The author
-  downloaded the data, ran the full pipeline on her own laptop (including Docker), and checked the
-  results. The project idea and the build guide are the author's own. Claude was also used to
-  explain the results and to draft the web page, the data-update step and this README.
-  [TO FILL: confirm, and add anything else you reviewed, changed or decided yourself.]
+  (Anthropic), working from the authors project proposal and the course build guide. The authors downloaded the data, ran the full pipeline on her own laptop (including Docker), and checked the
+  results. The project idea and the build guide are the author's own. Claude was also used to draft the web page, the data-update step and this README.
 
-## 12. Contribution statement
 
-This is an individual submission. Salwa did all of the work: problem definition, data download,
-running every experiment, selection, deployment, monitoring and replays, and this documentation,
-with the AI assistance described in section 11.
+
