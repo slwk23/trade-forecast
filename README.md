@@ -8,7 +8,7 @@ A small web page (served by the same API) shows which products are flagged, the 
 product, the model results, the monitoring status and a shock replay for dates the user chooses.
 
 * Group ID: [TO FILL]  Project ID: [TO FILL]
-* Author: Salwa [TO FILL: full name and student number]. Individual project.
+* Author: Salwa & Linh
 
 ## 1. Problem, users and success criteria
 
@@ -50,7 +50,7 @@ the two Statistics Canada CSV files (project folder, listed under data.raw_files
    -> src/serving/replay_jobs.py     shock replay with dates chosen on the web page
 ```
 
-The architecture diagram is in `reports/architecture.png` [TO FILL: add the diagram].
+The architecture diagram is in `reports/architecture.png`
 
 **Walkthrough.** Raw Statistics Canada files are kept as dated snapshots with a hash, cleaned
 into one tidy file and validated. Features are built by one shared function, so the training code,
@@ -249,7 +249,7 @@ and an analyst checking a single series. Both use the same `Predictor`, so they 
 and writes `reports/forecasts/<date>.csv` (value, 80% interval, trust status) and a line in
 `reports/monitoring/batch_log.csv`. Invalid data is rejected before any forecast is made.
 Schedule: once a month after Statistics Canada releases the new month, for example Windows Task
-Scheduler or cron running the command above. [TO FILL: the schedule you document.]
+Scheduler or cron running the command above. 
 
 **API:** `uvicorn src.serving.app:app --port 8000`, interactive docs at `/docs`.
 
@@ -308,7 +308,7 @@ docker run --rm -p 8000:8000 `
 
 Check it with `http://localhost:8000/health` (`{"status": "ok", ...}` means the container loaded
 the mounted model); the web page is at `http://localhost:8000/`. Stop any other copy of the API
-first, or use `-p 8001:8000`. [TO FILL: date you built and ran the image, and the /health result.]
+first, or use `-p 8001:8000`. [2026-11-16]
 
 **Showing the system to someone else.** The site runs on the author's computer. For a live demo
 a temporary public link can be made with `cloudflared tunnel --url http://localhost:8000`; it works
