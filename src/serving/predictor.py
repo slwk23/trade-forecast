@@ -72,8 +72,8 @@ class Predictor:
         expected = pd.date_range(h["month"].iloc[0], h["month"].iloc[-1], freq="MS")
         if len(expected) != len(h):
             raise ContractError("History has gaps: months must be consecutive")
-        if (h["value"] < 0).any():
-            raise ContractError("Trade values must be zero or positive")
+        if (h["value"] <= 0).any():
+            raise ContractError("Trade values must be positive")
         return h
 
     def forecast(self, series_id, history):

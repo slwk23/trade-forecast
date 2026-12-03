@@ -34,7 +34,9 @@ def validate(df, series, schema, min_months=None):
     )
     out.append(
         check(
-            "non_negative", bool((df["value"].dropna() >= 0).all()), "Negative trade values found"
+            "positive_values",
+            bool((df["value"].dropna() > 0).all()),
+            "Zero or negative trade values found",
         )
     )
     dups = int(df.duplicated(["series_id", "date"]).sum())

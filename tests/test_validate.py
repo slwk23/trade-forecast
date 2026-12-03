@@ -6,9 +6,11 @@ def test_clean_data_passes(trade_df):
     assert not has_errors(validate(trade_df, SERIES, SCHEMA))
 
 
-def test_negative_value_fails(trade_df):
-    trade_df.loc[10, "value"] = -1
-    assert has_errors(validate(trade_df, SERIES, SCHEMA))
+def test_zero_or_negative_value_fails(trade_df):
+    for bad in (-1, 0):
+        df = trade_df.copy()
+        df.loc[10, "value"] = bad
+        assert has_errors(validate(df, SERIES, SCHEMA))
 
 
 def test_missing_month_fails(trade_df):

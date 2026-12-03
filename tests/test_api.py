@@ -40,9 +40,9 @@ def test_valid_request_returns_three_horizons(client):
         (
             {
                 "series_id": SERIES[0],
-                "history": history()[:-1] + [{"month": "2024-12", "value": -1}],
+                "history": history()[:-1] + [{"month": "2024-12", "value": 0}],
             },
-            "zero or positive",
+            "must be positive",
         ),
     ],
 )
