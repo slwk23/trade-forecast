@@ -5,5 +5,12 @@
       "12100163-01_1988-2004.csv": "944c0983c3903dda40c9462cc4d6810b1f911693898242e4d8862597b631a196",
       "12100163-01_2005-2026.csv": "1b6be81fb17a5338673c1a9dd9392e18f13ad1d9e749bf34121362a4006db905"
     }
+  },
+  {
+    "snapshot_date": "2026-12-03",
+    "source": "Statistics Canada Table 12-10-0163-01, fetched automatically from the full-table ZIP",
+    "files": {
+      "update-20261203-095458.csv": "2db0c8743a71fc57519ebd08dadfc2789c881dd3764be44162eb03451198681b"
+    }
   }
 ]

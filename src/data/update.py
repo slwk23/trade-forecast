@@ -76,7 +76,7 @@ def merge_and_check(current, new, cfg):
     return merged, summary
 
 
-def add_update(content, cfg=None):
+def add_update(content, cfg=None, source="added from the web page"):
     """Check an uploaded file and, only if it is good, add it to the data."""
     cfg = cfg or load_config()
     if not content:
@@ -109,7 +109,7 @@ def add_update(content, cfg=None):
         history.append(
             {
                 "snapshot_date": datetime.date.today().isoformat(),
-                "source": "Statistics Canada Table 12-10-0163-01, added from the web page",
+                "source": f"Statistics Canada Table 12-10-0163-01, {source}",
                 "files": {saved.name: sha256(saved)},
             }
         )

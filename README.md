@@ -7,7 +7,8 @@ being dependable. The 2025 US tariff shock is replayed month by month to test th
 A small web page (served by the same API) shows which products are flagged, the forecast for each
 product, the model results, the monitoring status and a shock replay for dates the user chooses.
 
-* Author: Salwa and Linh
+* Authors: Salwa Kouttane and Linh Nguyen
+* Repository: https://github.com/slwk23/trade-forecast
 
 ## 1. Problem, users and success criteria
 
@@ -33,7 +34,8 @@ The model does **not** beat a per-series ETS baseline (section 5). This is repor
 ```
 the two Statistics Canada CSV files (project folder, listed under data.raw_files in the config)
    + data/manifest.json   (SHA-256 of every download)
-   (+ data/raw/updates/*.csv: small files of newly published months, added from the web page)
+   (+ data/raw/updates/*.csv: small files of newly published months, fetched automatically
+      by src/data/fetch.py or uploaded from the web page)
    -> src/data/clean.py        tidy file: date, series_id, value, status
    -> src/data/validate.py     hard errors stop everything; soft warnings are reported
    -> src/features/windows.py  THE feature function (training, batch job and API all call it)
@@ -44,12 +46,14 @@ the two Statistics Canada CSV files (project folder, listed under data.raw_files
    -> src/serving/predictor.py       one Predictor class used by both jobs below
         -> src/serving/batch_forecast.py   monthly job -> reports/forecasts/<date>.csv
         -> src/serving/app.py              FastAPI + web page: /health /model-info /forecast /overview ...
+   -> src/data/fetch.py        download the newly published months from Statistics Canada
    -> src/data/update.py       add newly published months (validated, then saved atomically)
    -> src/monitoring/*         signals, trust labels, monitor report, tariff-shock replay
    -> src/serving/replay_jobs.py     shock replay with dates chosen on the web page
+   -> scripts/run_monthly.ps1 (.sh)  the scheduled monthly job: fetch -> batch forecast -> monitor
 ```
 
-The architecture diagram is in `reports/architecture.png`.
+![Architecture](docs/architecture.png)
 
 **Walkthrough.** Raw Statistics Canada files are kept as dated snapshots with a hash, cleaned
 into one tidy file and validated. Features are built by one shared function, so the training code,
@@ -105,7 +109,11 @@ python -m src.pipelines.final_train       # retrain on all data before 2024 -> s
 python -m src.pipelines.evaluate_test     # the ONE look at the test period (2024 onward)
 python -m scripts.trust_evaluation        # do the green/amber/red labels mean anything?
 
+python -m src.data.fetch --dry-run        # newly published months: show what would be added
+python -m src.data.fetch                  # ... and add them (validated first)
 python -m src.serving.batch_forecast      # monthly job -> reports/forecasts/<date>.csv
+.\scripts\run_monthly.ps1                 # the whole monthly job: fetch, forecast, monitor
+.\scripts\schedule_monthly.ps1            # run it on the 10th of each month (-Remove to undo)
 uvicorn src.serving.app:app --port 8000   # API; web page at http://localhost:8000/ , docs at /docs
 python scripts/demo_client.py             # one valid and two invalid requests
 python -m src.monitoring.monitor          # status report
@@ -123,19 +131,21 @@ calibrate final evaluate trust forecast serve replay test lint`.
 ## 4. Data
 
 * **Source:** Statistics Canada Table 12-10-0163-01, International merchandise trade by
-  commodity, monthly. Statistics Canada Open Licence. Downloaded by hand as two "as displayed" CSV
-  files (1988-2004 and 2005-2026) because the table is too large for one download.
+  commodity, monthly. Statistics Canada Open Licence. The starting snapshot was downloaded by
+  hand as two "as displayed" CSV files (1988-2004 and 2005-2026), because the website's download
+  button cannot export the whole table at once. Later months are fetched automatically (below).
 * **Series:** 36 product groups that do not overlap, each as an export and an import, listed in
   `configs/series.yaml`: **72 series x 464 months (January 1988 to August 2026)**, 33,408 rows.
   Basis: balance of payments (complete for every month). Adjustment: unadjusted, which keeps the
   recurring monthly pattern.
 * **Snapshot and hash:** the raw files are registered with a SHA-256 hash in `data/manifest.json`
   (`python -m src.data.snapshot verify`); the two files are listed in the manifest under one
-  dated snapshot. [2026-11-02]
+  snapshot dated 2026-11-02. Every file added later gets its own dated entry.
 * **Cleaning:** values converted from millions of dollars to dollars; ".." treated as missing;
   one series per product and flow.
 * **Validation (`src/data/validate.py`, `configs/schema.yaml`):** required columns, numeric
-  values, valid dates, no empty values, non-negative values, no duplicates, all series present,
+  values, valid dates, no empty values, strictly positive values (the real data never contains
+  zero; the smallest value is about $300,000), no duplicates, all series present,
   no missing months, at least 60 months of history. One soft warning: 82 very large monthly
   jumps (for example the 2020 shock). Results are in `reports/validation_report.csv`.
 * **Split by time with gaps.** Training: targets up to December 2017. Validation: origins from
@@ -144,15 +154,23 @@ calibrate final evaluate trust forecast serve replay test lint`.
   it. Examples per block: train 24,624, validation 4,824, test 1,944; 720 fall in the gaps.
 * **Regimes** are labelled periods (calm, 2018-19 tariff disputes, COVID-19, 2025 tariffs) stored
   in `configs/config.yaml`. Every metric is reported per horizon and per regime.
-* **Adding newly published months.** The full table is too large to download again every month.
-  Download only the latest months in the same "as displayed" CSV format, then upload that small file
-  on the Overview tab ("Add newly published months"), or `POST` it to `/data/update`
-  (`Content-Type: text/csv`). The file is checked first: no gap in months, no missing value, all
-  series present, the usual validation rules. New values replace old ones for months already held
-  (revisions are counted and reported). Uploading the same file again changes nothing. The file is
-  kept in `data/raw/updates/`, its SHA-256 is added to `data/manifest.json`, and `src/data/clean.py`
-  reads those files after the two original downloads, so a rebuild gives the same table. Adding
-  data does not retrain the model; retraining is decided by the monitoring policies (section 7).
+* **Adding newly published months (automatic).** `python -m src.data.fetch` downloads Statistics
+  Canada's full-table ZIP for this table (one file at a fixed address, updated at every release),
+  keeps only our 72 series (same basis and adjustment) for the most recent months, and removes the
+  classification codes that the full-table file adds to each label (for example
+  `Clothing, footwear and textile products [C222]`). It then adds those months through the same
+  update step as a manual upload. `--dry-run` shows what would change without changing anything.
+  The download is tried three times; if it fails, the data are left as they are.
+* **Adding newly published months (by hand).** A small "as displayed" CSV of the latest months can
+  also be uploaded on the Overview tab ("Add newly published months"), or `POST`ed to
+  `/data/update` (`Content-Type: text/csv`).
+* **What both routes do.** The new months are checked first: no gap in months, no missing value,
+  all series present, the usual validation rules. New values replace old ones for months already
+  held (revisions are counted and reported: Statistics Canada revises every month of the current
+  year at each release). Adding the same months again changes nothing. The file is kept in
+  `data/raw/updates/`, its SHA-256 is added to `data/manifest.json`, and `src/data/clean.py` reads
+  those files after the two original downloads, so a rebuild gives the same table. Adding data
+  does not retrain the model; retraining is decided by the monitoring policies (section 7).
 * **Limitations:** Statistics Canada revises recent values, and the frozen table contains the
   revised history, so the replay is a little easier than real life. Values are published several
   weeks after the month ends, so a 6-month forecast can only be scored about 7 months later.
@@ -220,7 +238,15 @@ the system around the model: validation, a reproducible pipeline, deployment and
 
 **Error analysis.** Slice tables and the worst series are in `reports/val_by_flow.csv`,
 `reports/val_by_size.csv`, `reports/worst_series.csv` and `reports/figures/`.
-[On the validation block the five hardest series for the Keras model (highest MASE) are pharmaceutical and medicinal products imports (3.14), basic chemicals and industrial chemical products (2.47), passenger cars and light trucks imports (2.43), crude oil and crude bitumen exports (2.33) and clothing, footwear and textile products imports (2.31). Their percentage errors differ a lot: the pharmaceutical, chemicals and clothing series have a WAPE of about 10%, while crude oil exports (19.8%) and passenger car imports (14.8%) miss the most in relative terms. A high MASE with a modest WAPE means the series is large and fairly steady in the training years, so even a small miss is large compared with its usual yearly change; a high WAPE means the series is genuinely volatile.]
+On the validation block the five hardest series for the Keras model (highest MASE) are
+pharmaceutical and medicinal products imports (3.14), basic chemicals and industrial chemical
+products (2.47), passenger cars and light trucks imports (2.43), crude oil and crude bitumen
+exports (2.33) and clothing, footwear and textile products imports (2.31). Their percentage errors
+(WAPE: total absolute error divided by total actual value) differ a lot: the pharmaceutical,
+chemicals and clothing series have a WAPE of about 10%, while crude oil exports (19.8%) and
+passenger car imports (14.8%) miss the most in relative terms. A high MASE with a modest WAPE means
+the series is large and fairly steady in the training years, so even a small miss is large
+compared with its usual yearly change; a high WAPE means the series is genuinely volatile.
 
 **Prediction intervals and trust status.** The API and batch job return an 80% interval and a
 green/amber/red trust status per forecast. Intervals come from out-of-sample validation errors,
@@ -248,8 +274,25 @@ and an analyst checking a single series. Both use the same `Predictor`, so they 
 and writes `reports/forecasts/<date>.csv` (value, 80% interval, trust status) and a line in
 `reports/monitoring/batch_log.csv`. Invalid data is rejected before any forecast is made.
 
-Schedule: once a month, on the 10th, after Statistics Canada's monthly release of the trade data (normally in the first week of the month, covering the month before last; for example, August data
-was scheduled for 6 October 2026). The steps are: download the newly published months, add them with the "Add newly published months" box (or `POST /data/update`), then run `python -m src.serving.batch_forecast`, for example from Windows Task Scheduler (monthly trigger) or cron (`0 9 10 * *`). If the release is late, the batch job runs on the data it has and the check can be repeated the next day.
+**Monthly job and schedule.** The job runs once a month, on the 10th at 09:00, after Statistics
+Canada's monthly release (normally in the first week of the month, covering the month before
+last; for example, August data was released on 6 October 2026). It runs three steps with no
+manual work, and writes one log per run to `logs/monthly_<date>.log`:
+
+1. `python -m src.data.fetch`: download and add the newly published months (section 4);
+2. `python -m src.serving.batch_forecast`: forecast every series;
+3. `python -m src.monitoring.monitor`: score earlier forecasts against the new actual values and
+   write the monitoring report (section 7).
+
+On Windows the job is `scripts\run_monthly.ps1`, registered with Windows Task Scheduler by
+`scripts\schedule_monthly.ps1` (if the computer is off at 09:00, the task runs as soon as it is
+back on; `-Remove` deletes the task). On Linux or macOS it is `scripts/run_monthly.sh` with cron
+(`0 9 10 * * bash /path/to/trade-forecast/scripts/run_monthly.sh`). If the release is late or the
+download fails, the data are left unchanged and the forecast runs on the data already held; the
+job can be repeated with `schtasks /Run /TN TradeForecastMonthly`. The job exits with code 1 if a
+step failed, and the log shows which one. Retraining is not automatic: it is a decision taken
+after a sustained-error alert (section 7). For this course project the scheduled task runs on the
+author's laptop and is removed after grading.
 
 **API:** `uvicorn src.serving.app:app --port 8000`, interactive docs at `/docs`.
 
@@ -267,8 +310,9 @@ was scheduled for 6 October 2026). The steps are: download the newly published m
 
 **Prediction contract.** `series_id` must be one of the 72 trained series. `history` is a list of
 `{"month": "YYYY-MM", "value": number}` with at least 13 consecutive months (window + 1) of
-non-negative values. A business-rule violation (unknown series, too short, gaps, zero or negative
-values) returns HTTP 400 with the reason. A wrong type or a missing field returns 422. Every
+positive values. A business-rule violation (unknown series, too short, gaps, zero or negative
+values) returns HTTP 400 with the reason. The same positive-value rule is applied by the data
+validation, so the batch job and the API accept exactly the same inputs. A wrong type or a missing field returns 422. Every
 call is logged to `reports/monitoring/api_log.csv`.
 
 Example request and response shape:
@@ -308,11 +352,13 @@ docker run --rm -p 8000:8000 `
 
 Check it with `http://localhost:8000/health` (`{"status": "ok", ...}` means the container loaded
 the mounted model); the web page is at `http://localhost:8000/`. Stop any other copy of the API
-first, or use `-p 8001:8000`. [2026-11-16]
+first, or use `-p 8001:8000`. Checked on 16 November 2026.
 
-**Showing the system to someone else.** The site runs on the author's computer. For a live demo
-a temporary public link can be made with `cloudflared tunnel --url http://localhost:8000`; it works
-only while the container and the tunnel are running. The site has no login, so while a link is
+**Showing the system to someone else.** The site runs on the author's computer. For a live demo,
+`.\start-demo.ps1` starts the Docker container, waits until the model is loaded, and opens a
+temporary public link with `cloudflared tunnel --protocol http2 --url http://localhost:8000`
+(`http2` works on networks that block cloudflared's default connection type). The link changes
+every time and works only while the script is running; Ctrl+C stops both. The site has no login, so while a link is
 open anyone who has it can upload data and start replays: share it only with people who need it
 and close the tunnel afterwards. Screenshots, a recording or the repository are safer.
 
@@ -320,7 +366,8 @@ and close the tunnel afterwards. Screenshots, a recording or the repository are 
 are `MODELS_DIR` (default `models`), `API_LOG` (default `reports/monitoring/api_log.csv`),
 `TRADE_DATA` (default `data/processed/trade.csv`) and `REPORTS_DIR` (default `reports`). No
 secrets, keys or private data are used or stored; the data is open. The API needs no API key
-and makes no outside calls.
+and makes no outside calls; the only outside call in the system is the monthly fetch, which
+downloads Statistics Canada's public full-table file.
 
 ## 7. Monitoring
 
@@ -395,12 +442,22 @@ error over time. Its results are written to `reports/monitoring/web/`, so the co
 results above are not overwritten. The starting model is always trained only on data before the
 chosen start, and the start must be at least 10 years after the first data month.
 
+**First live run on new data (3 December 2026).** The monthly job fetched the newly published
+September 2026 data automatically (one new month, plus 379 values Statistics Canada had revised
+since the October release), forecast every series from the new origin (216 forecasts: 69 green,
+2 amber, 1 red), and scored the forecasts made one month earlier against the real September
+values. The one-month error warning fired (`realised_mase_h1` 1.745 against a limit of 1.68),
+the sustained alert did not, and 79.2% of the actual values fell inside the 80% intervals. Under
+the triggered policy this leads to a review of the affected series, not to retraining; retraining
+would follow only if the next month's error is also above 1.41. The task was started by hand with
+`schtasks /Run` to test the schedule; all three steps finished without error.
+
 **Corrupted-file incident.** `python scripts/make_bad_file.py` writes a damaged delivery and
 `python -m src.data.validate data/processed/trade_corrupted.csv` rejects it with a hard error,
-so no forecast is produced from it. 
+so no forecast is produced from it.
 
 ```
-non_negative             ERROR    Negative trade values found
+positive_values          ERROR    Zero or negative trade values found
 no_missing_months        ERROR    Months missing in: ['Aircraft, aircraft engines and aircraft parts | Export']
 plausible_monthly_change WARNING  83 very large monthly jumps
 Validation FAILED: data rejected. See reports/validation_report.csv
@@ -414,12 +471,22 @@ The batch job runs the same check before forecasting. Expected response: reject 
 trust and intervals, snapshot hashes), the training-serving consistency test, the API contract
 tests (using a stub model, no TensorFlow needed) and an end-to-end smoke test on tiny data.
 `ruff check .` checks code style. GitHub Actions (`.github/workflows/ci.yml`) runs Ruff and
-pytest, then builds the Docker image, on every push and pull request.
-The suite has 38 tests, all passing at the last run, including four for the data-update step
-(new months added, revisions counted, a gap rejected, a missing value rejected). The end-to-end
-smoke test needs TensorFlow and is skipped if it is not installed. Install the test tools with
-`pip install -r requirements-dev.txt` (`requirements.txt` alone is what the Docker image uses).
-CI runs on every push: https://github.com/slwk23/trade-forecast/actions
+pytest, then builds the Docker image, on every push and pull request. This is continuous
+integration only: deployment (starting the container, registering the monthly task) is done by
+hand.
+
+The suite has 41 tests, all passing at the last run, including:
+
+* four for the data-update step (new months added, revisions counted, a gap rejected, a missing
+  value rejected);
+* three for the automatic fetch, run offline on a small fake Statistics Canada file (only our
+  series are kept and read back correctly, a dry run changes nothing, an unexpected file is
+  rejected);
+* checks that zero and negative values are rejected by both the validation and the API.
+
+The end-to-end smoke test needs TensorFlow and is skipped if it is not installed. Install the
+test tools with `pip install -r requirements-dev.txt` (`requirements.txt` alone is what the
+Docker image uses). CI runs on every push: https://github.com/slwk23/trade-forecast/actions
 
 
 ## 9. Reproducibility check
@@ -440,31 +507,37 @@ the committed data and configs.
 | Monitoring report | `python -m src.monitoring.monitor` | OK: all 8 signals OK (MASE and coverage show "no actuals yet", as expected for a new install) |
 | Tests and style | `pytest -q` and `ruff check .` | OK: 38 passed, 1 library warning; All checks passed! |
 
-Run on 2026-11-28 on a Windows laptop (Python 3.13) from a fresh clone of the GitHub repository; CI runs the tests, ruff and the Docker build on Linux (Python 3.11) on every push.
+**Run 1: Windows.** Run on 2026-11-28 on a Windows laptop (Python 3.13, TensorFlow 2.21) from a
+fresh clone of the GitHub repository (table above). Retraining from scratch gave the same
+validation score as the original run (1.304), so the pipeline is reproducible on the same machine.
 
-Run on 2026-11-28 on a Windows laptop (Python 3.13) from a fresh clone of the GitHub repository; CI runs the tests, ruff and the Docker build on Linux (Python 3.11) on every push. Retraining from scratch gave the same validation score as the original run (1.304), so the pipeline is reproducible on the same machine; small differences are possible on other hardware because TensorFlow is not bit-for-bit identical across machines.
-
-Retraining from scratch gave the same validation score as the original run (1.304), so the pipeline is reproducible on the same machine; small differences are possible on other hardware because TensorFlow is not bit-for-bit identical across machines.
-
-Run on 2026-11-29 on macOS (Python 3.12, TensorFlow 2.16.2) from a clean source snapshot in a new folder.
+**Run 2: macOS.** Run on 2026-11-29 on macOS (Python 3.12, TensorFlow 2.16.2) from a clean source
+snapshot in a new folder.
 
 | Step | Command | Result |
 | --- | --- | --- |
-Environment and install	pip install -r | requirements-dev.txt|	OK (Python 3.12, TensorFlow 2.16.2)
-Raw files match the manifest|	python -m src.data.snapshot verify|	OK: Raw files match the manifest.
-Clean and validate |	python -m src.data.clean then python -m src.data.validate |	OK: 33,408 rows, 72 series; 1 warning (82 large monthly jumps)
-Train the chosen design (E2) |	python -m src.pipelines.train configs/experiments/E2.yaml |	OK: selection score 1.3035, rounded to 1.304
-Repeat selected design with seeds	|python -m scripts.seed_runs	|OK: mean selection score 1.2986; scores 1.2927 to 1.3035
-Select it and retrain the final model	|python -m scripts.set_champion then python -m src.pipelines.final_train	| OK: new final model 20261129-104440-FINAL_E2_larger_dropout
-Test evaluation|	python -m src.pipelines.evaluate_test	|OK: h1 MASE 1.418, h3 MASE 1.686, h6 MASE 1.954; interval coverage 79.2%, 80.2%, 82.9%
-Trust evaluation |python -m scripts.trust_evaluation	|OK: 435 flagged; tariff-month share 40.2% versus 10.2% calm
-Batch forecast |	python -m src.serving.batch_forecast |	OK: 216 forecasts from origin 2026-08 (trust: 64 green, 7 amber, 1 red)
-API starts and is healthy |	uvicorn src.serving.app:app --port 8000, then /health	| OK: {"status":"ok","model_run_id":"20261129-104440-FINAL_E2_larger_dropout"}
-API demo |	python scripts/demo_client.py |OK: valid request returned HTTP 200; short history returned HTTP 400; text value returned HTTP 422
-Monitoring report|python -m src.monitoring.monitor	| OK: all 8 signals OK (MASE and coverage show "no actuals yet", as expected)
-Tests and style|	pytest -q and ruff check .	|OK: 38 passed, 1 library warning; All checks passed!
+| Environment and install | `pip install -r requirements-dev.txt` | OK (Python 3.12, TensorFlow 2.16.2) |
+| Raw files match the manifest | `python -m src.data.snapshot verify` | OK: Raw files match the manifest. |
+| Clean and validate | `python -m src.data.clean` then `python -m src.data.validate` | OK: 33,408 rows, 72 series; 1 warning (82 large monthly jumps) |
+| Train the chosen design (E2) | `python -m src.pipelines.train configs/experiments/E2.yaml` | OK: selection score 1.3035, rounded to 1.304 |
+| Repeat selected design with seeds | `python -m scripts.seed_runs` | OK: mean selection score 1.2986; scores 1.2927 to 1.3035 |
+| Select it and retrain the final model | `python -m scripts.set_champion` then `python -m src.pipelines.final_train` | OK: new final model `20261129-104440-FINAL_E2_larger_dropout` |
+| Test evaluation | `python -m src.pipelines.evaluate_test` | OK: h1 MASE 1.418, h3 MASE 1.686, h6 MASE 1.954; interval coverage 79.2%, 80.2%, 82.9% |
+| Trust evaluation | `python -m scripts.trust_evaluation` | OK: 435 flagged; tariff-month share 40.2% versus 10.2% calm |
+| Batch forecast | `python -m src.serving.batch_forecast` | OK: 216 forecasts from origin 2026-08 (trust: 64 green, 7 amber, 1 red) |
+| API starts and is healthy | `uvicorn src.serving.app:app --port 8000`, then `/health` | OK: `{"status":"ok","model_run_id":"20261129-104440-FINAL_E2_larger_dropout"}` |
+| API demo | `python scripts/demo_client.py` | OK: valid request returned HTTP 200; short history returned HTTP 400; text value returned HTTP 422 |
+| Monitoring report | `python -m src.monitoring.monitor` | OK: all 8 signals OK (MASE and coverage show "no actuals yet", as expected) |
+| Tests and style | `pytest -q` and `ruff check .` | OK: 38 passed, 1 library warning; All checks passed! |
 
-Retraining from scratch gave the same E2 selection score as the original run (1.304 after rounding), so the pipeline reproduced on macOS. Small differences are possible across hardware and TensorFlow versions; the macOS run also calibrated a forecast-shift limit of 0.133.
+Retraining from scratch gave the same E2 selection score as the original run (1.304 after
+rounding), so the pipeline also reproduced on macOS. Small differences are possible across
+hardware and TensorFlow versions: the macOS test scores differ from the Windows ones in the third
+decimal, and the macOS run calibrated a forecast-shift limit of 0.133 instead of 0.128.
+
+Both runs were made before the automatic fetch and the monthly job were added, so they show 38
+tests; the current suite has 41 (section 8). CI runs the tests, Ruff and the Docker build on
+Linux (Python 3.11) on every push.
 
 ## 10. Limitations and known issues
 
@@ -484,8 +557,13 @@ Retraining from scratch gave the same E2 selection score as the original run (1.
 * **The replay uses corrected numbers**, as noted in section 4.
 * **Trust status:** only a few red forecasts exist, so nothing is claimed about red.
 * The balance-of-payments basis is used because customs-basis values are missing for recent
-  months. Data is downloaded by hand rather than by a script, so there is no download retry; the
-  hash check and validation protect the later steps instead.
+  months.
+* **The automatic fetch depends on Statistics Canada's file format.** It finds the columns and
+  labels by name and stops, changing nothing, if they are not as expected; a change of format
+  would need a code update. The starting snapshot was downloaded by hand.
+* **The monthly task runs on one laptop.** It runs only if that computer is on (a missed run
+  starts when it is back on), and it is removed after the course. A real deployment would run it
+  on a server.
 * The website has no login and the data-update and replay features change files and use the
   computer's CPU, so it is meant for the author's computer or a short, private demo.
 * Adding months does not retrain the model; until retraining, forecasts use the model trained on
@@ -499,9 +577,16 @@ Retraining from scratch gave the same E2 selection score as the original run (1.
   Uvicorn, pytest, Ruff, Docker.
 * **Data:** Statistics Canada Table 12-10-0163-01, used under the Statistics Canada Open Licence.
 * **Literature:** the studies cited in the project proposal.
-* **AI use:** the code, tests, and the first draft of this README were produced with Claude
-  (Anthropic), working from the authors project proposal and the course build guide. The authors downloaded the data, ran the full pipeline on her own laptop (including Docker), and checked the
-  results. The project idea and the build guide are the author's own. Claude was also used to draft the web page, the data-update step and this README.
+* **AI use:** the project idea, the proposal and the project build guide (the step-by-step plan
+  written by the authors for this project) are the authors' own; the deliverables follow the
+  course project brief from the professor. Most of the code was drafted with the assistance of
+  Claude (Anthropic), working from the authors' proposal and build guide: the pipeline, the monitoring and replay scripts, the tests, the web page, the
+  data-update and automatic-fetch steps, the monthly job and its scheduling scripts, the Dockerfile
+  and the CI workflow. Claude also drafted the architecture diagram and parts of this README, and
+  helped diagnose and fix the problems found in the reproducibility checks. The authors downloaded
+  the data, ran the full pipeline on their own computers (Windows, including Docker, and macOS),
+  chose the final design and the monitoring thresholds, checked that the reported results match
+  the outputs, and reviewed and edited all text.
 
 
 
