@@ -421,11 +421,6 @@ smoke test needs TensorFlow and is skipped if it is not installed. Install the t
 `pip install -r requirements-dev.txt` (`requirements.txt` alone is what the Docker image uses).
 CI runs on every push: https://github.com/slwk23/trade-forecast/actions
 
-## 9. Reproducibility check
-
-Run from a fresh clone in a new folder, following only this README, and record the result of
-each step. The `models/` and `reports/` folders are not in Git, so the model is retrained from
-the committed data and configs.
 
 ## 9. Reproducibility check
 
@@ -446,7 +441,30 @@ the committed data and configs.
 | Tests and style | `pytest -q` and `ruff check .` | OK: 38 passed, 1 library warning; All checks passed! |
 
 Run on 2026-11-28 on a Windows laptop (Python 3.13) from a fresh clone of the GitHub repository; CI runs the tests, ruff and the Docker build on Linux (Python 3.11) on every push.
+
+Run on 2026-11-28 on a Windows laptop (Python 3.13) from a fresh clone of the GitHub repository; CI runs the tests, ruff and the Docker build on Linux (Python 3.11) on every push. Retraining from scratch gave the same validation score as the original run (1.304), so the pipeline is reproducible on the same machine; small differences are possible on other hardware because TensorFlow is not bit-for-bit identical across machines.
+
 Retraining from scratch gave the same validation score as the original run (1.304), so the pipeline is reproducible on the same machine; small differences are possible on other hardware because TensorFlow is not bit-for-bit identical across machines.
+
+Run on 2026-11-29 on macOS (Python 3.12, TensorFlow 2.16.2) from a clean source snapshot in a new folder.
+
+| Step | Command | Result |
+| --- | --- | --- |
+Environment and install	pip install -r | requirements-dev.txt|	OK (Python 3.12, TensorFlow 2.16.2)
+Raw files match the manifest|	python -m src.data.snapshot verify|	OK: Raw files match the manifest.
+Clean and validate |	python -m src.data.clean then python -m src.data.validate |	OK: 33,408 rows, 72 series; 1 warning (82 large monthly jumps)
+Train the chosen design (E2) |	python -m src.pipelines.train configs/experiments/E2.yaml |	OK: selection score 1.3035, rounded to 1.304
+Repeat selected design with seeds	|python -m scripts.seed_runs	|OK: mean selection score 1.2986; scores 1.2927 to 1.3035
+Select it and retrain the final model	|python -m scripts.set_champion then python -m src.pipelines.final_train	| OK: new final model 20261129-104440-FINAL_E2_larger_dropout
+Test evaluation|	python -m src.pipelines.evaluate_test	|OK: h1 MASE 1.418, h3 MASE 1.686, h6 MASE 1.954; interval coverage 79.2%, 80.2%, 82.9%
+Trust evaluation |python -m scripts.trust_evaluation	|OK: 435 flagged; tariff-month share 40.2% versus 10.2% calm
+Batch forecast |	python -m src.serving.batch_forecast |	OK: 216 forecasts from origin 2026-08 (trust: 64 green, 7 amber, 1 red)
+API starts and is healthy |	uvicorn src.serving.app:app --port 8000, then /health	| OK: {"status":"ok","model_run_id":"20261129-104440-FINAL_E2_larger_dropout"}
+API demo |	python scripts/demo_client.py |OK: valid request returned HTTP 200; short history returned HTTP 400; text value returned HTTP 422
+Monitoring report|python -m src.monitoring.monitor	| OK: all 8 signals OK (MASE and coverage show "no actuals yet", as expected)
+Tests and style|	pytest -q and ruff check .	|OK: 38 passed, 1 library warning; All checks passed!
+
+Retraining from scratch gave the same E2 selection score as the original run (1.304 after rounding), so the pipeline reproduced on macOS. Small differences are possible across hardware and TensorFlow versions; the macOS run also calibrated a forecast-shift limit of 0.133.
 
 ## 10. Limitations and known issues
 
