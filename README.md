@@ -7,7 +7,7 @@ being dependable. The 2025 US tariff shock is replayed month by month to test th
 A small web page (served by the same API) shows which products are flagged, the forecast for each
 product, the model results, the monitoring status and a shock replay for dates the user chooses.
 
-* Authors: Salwa Kouttane and Linh Nguyen
+* Authors: Salwa and Linh
 * Repository: https://github.com/slwk23/trade-forecast
 
 ## 1. Problem, users and success criteria
